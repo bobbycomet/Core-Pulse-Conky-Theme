@@ -11,6 +11,10 @@ PRINT_KEY=""
 if [[ "$1" == "--key" ]]; then PRINT_KEY="$2"; fi
 
 FALLBACK_LOCATION=""
+# wttr.in picks the units by the caller's location, but render.lua
+# always labels the temperature in °F, so ask for US units.
+WTTR_OPTS="&u"
+
 TIMEOUT=6
 FORMAT='%l|%C|%t|%f|%h|%w|%p'
 
