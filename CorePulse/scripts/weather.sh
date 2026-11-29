@@ -11,12 +11,16 @@ PRINT_KEY=""
 if [[ "$1" == "--key" ]]; then PRINT_KEY="$2"; fi
 
 FALLBACK_LOCATION=""
+# wttr.in picks the units by the caller's location, but render.lua
+# always labels the temperature in °F, so ask for US units.
+WTTR_OPTS="&u"
+
 TIMEOUT=6
 FORMAT='%l|%C|%t|%f|%h|%w|%p'
 
 fetch() {
     local location="$1"
-    curl -fsS --max-time "$TIMEOUT" -A "curl" "wttr.in/${location}?format=${FORMAT}" 2>/dev/null
+    curl -fsS --max-time "$TIMEOUT" -A "curl" "wttr.in/${location}?format=${FORMAT}${WTTR_OPTS}" 2>/dev/null
 }
 
 looks_bad() {
