@@ -14,9 +14,16 @@ FALLBACK_LOCATION=""
 TIMEOUT=6
 FORMAT='%l|%C|%t|%f|%h|%w|%p'
 
+# wttr.in can describe the weather in the desktop language. Only ask
+# for the languages render.lua is translated to; those also get metric
+# units, since render.lua labels the temperature in Celsius for them.
+case "${LC_ALL:-${LC_MESSAGES:-$LANG}}" in
+    ru*) WTTR_OPTS="&lang=ru&m" ;;
+esac
+
 fetch() {
     local location="$1"
-    curl -fsS --max-time "$TIMEOUT" -A "curl" "wttr.in/${location}?format=${FORMAT}" 2>/dev/null
+    curl -fsS --max-time "$TIMEOUT" -A "curl" "wttr.in/${location}?format=${FORMAT}${WTTR_OPTS}" 2>/dev/null
 }
 
 looks_bad() {

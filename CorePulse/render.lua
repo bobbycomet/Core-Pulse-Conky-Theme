@@ -335,6 +335,56 @@ local STATS_EVERY = math.max(1, math.floor(CANVAS_FPS / STATS_HZ))
 
 local frame = 0
 
+-- ---------------------------------------------------------------------
+--  Languages. Every on-screen string goes through T('English text').
+--  Translations live in locale/<lang>.lua, one file per language (see
+--  locale/ru.lua); the language follows the system locale (LC_ALL,
+--  LC_MESSAGES, LANG) and stays English without a file. Set LANGUAGE to
+--  e.g. 'en' to force one.
+-- ---------------------------------------------------------------------
+local LANGUAGE = 'auto'
+
+local function detect_language()
+    if LANGUAGE ~= 'auto' then return LANGUAGE end
+    -- POSIX precedence: the first of these that is set decides
+    for _, var in ipairs({ 'LC_ALL', 'LC_MESSAGES', 'LANG' }) do
+        local v = os.getenv(var)
+        if v and v ~= '' then
+            return (v:match('^(%a+)') or ''):lower()
+        end
+    end
+    return 'en'
+end
+
+local function load_language(code)
+    local path = THEME_DIR .. '/locale/' .. code .. '.lua'
+    local f = io.open(path, 'r')
+    if not f then return {} end
+    f:close()
+    local ok, t = pcall(dofile, path)
+    if ok and type(t) == 'table' then return t end
+    print('[CorePulse] could not load ' .. path .. ': ' .. tostring(t))
+    return {}
+end
+
+local LANG_STRINGS = load_language(detect_language())
+
+local function T(s)
+    return LANG_STRINGS[s] or s
+end
+
+-- Sets the font size, shrinking it if `text` would be wider than max_w.
+-- Translations run longer than English, so the few labels that sit in
+-- tight spots use this instead of cairo_set_font_size().
+local function fit_font_size(cr, text, size, max_w)
+    cairo_set_font_size(cr, size)
+    local ext = cairo_text_extents_t:create()
+    cairo_text_extents(cr, text, ext)
+    if ext.x_advance > max_w then
+        cairo_set_font_size(cr, size * max_w / ext.x_advance)
+    end
+end
+
 local function refresh_sources()
     CACHE_KV['weather'] = nil
     SRC['n_2e20697b'] = safe_number('${cpu}', SRC['n_2e20697b'] or 0)
@@ -629,20 +679,20 @@ local function draw_node_n_c1c3210b(cr, W, H)
     end
 
     do
-        local num = string.format('%.0f', raw) .. 'RPM'
+        local num = string.format(T('%.0fRPM'), raw)
         local cr_, cg_, cb_ = 0.149, 0.9922, 0.9451
         if critical then cr_, cg_, cb_ = 1.0, 0.2314, 0.2314 end
         cairo_select_font_face(cr, 'Arial Black', CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD)
-        cairo_set_font_size(cr, 28)
+        fit_font_size(cr, num, 28, 160)
         cairo_set_source_rgba(cr, cr_, cg_, cb_, 1)
         local ext = cairo_text_extents_t:create()
         cairo_text_extents(cr, num, ext)
         cairo_move_to(cr, 960 - ext.width / 2 - ext.x_bearing, 540 - 4)
         cairo_show_text(cr, num)
         cairo_select_font_face(cr, 'Arial Black', CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL)
-        cairo_set_font_size(cr, 22)
+        local lab = T('COOLANT')
+        fit_font_size(cr, lab, 22, 140)
         cairo_set_source_rgba(cr, 0.0588, 0.7176, 0.6784, 0.85)
-        local lab = 'COOLANT'
         cairo_text_extents(cr, lab, ext)
         cairo_move_to(cr, 960 - ext.width / 2 - ext.x_bearing, 540 + 26)
         cairo_show_text(cr, lab)
@@ -738,7 +788,7 @@ local function draw_node_n_3a3c0b8a(cr, W, H)
     else
         text = tostring(raw)
     end
-    text = '' .. text .. '°F'
+    text = '' .. text .. T('°F')
     cairo_select_font_face(cr, 'Sans', CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL)
     cairo_set_font_size(cr, 41)
     local tx = 1580
@@ -763,7 +813,7 @@ local function draw_node_n_80d0fa23(cr, W, H)
     end
     text = '' .. text .. ''
     cairo_select_font_face(cr, 'Sans', CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL)
-    cairo_set_font_size(cr, 28)
+    fit_font_size(cr, text, 28, 110)   -- the analog clock starts ~120 px to the right
     local tx = 1585
     if 'left' ~= 'left' then
         local ext = cairo_text_extents_t:create()
@@ -954,15 +1004,15 @@ local function draw_node_n_ccc83a35(cr, W, H)
     local jd = os.time() / 86400 + 2440587.5
     local phase = ((jd - KNOWN_NEW) / SYNODIC) % 1
     if phase < 0 then phase = phase + 1 end
-    local name = NAMES[(math.floor(phase * 8 + 0.5) % 8) + 1]
+    local name = T(NAMES[(math.floor(phase * 8 + 0.5) % 8) + 1])
     local illum = (1 - math.cos(phase * 2 * math.pi)) / 2 * 100
     local days_to_full = ((0.5 - phase) % 1) * SYNODIC
     local days_to_new  = ((1.0 - phase) % 1) * SYNODIC
     local next_event, next_days
     if days_to_full <= days_to_new then
-        next_event, next_days = 'FULL', days_to_full
+        next_event, next_days = 'FULL IN %dD', days_to_full
     else
-        next_event, next_days = 'NEW', days_to_new
+        next_event, next_days = 'NEW IN %dD', days_to_new
     end
 
     do
@@ -1035,9 +1085,9 @@ local function draw_node_n_ccc83a35(cr, W, H)
     cairo_set_font_size(cr, 12)
     cairo_set_source_rgba(cr, 0.3725, 0.8471, 0.8078, 0.9)
     cairo_move_to(cr, text_x, 350 + 6)
-    cairo_show_text(cr, string.format('%d%% ILLUMINATED', math.floor(illum + 0.5)))
+    cairo_show_text(cr, string.format(T('%d%% ILLUMINATED'), math.floor(illum + 0.5)))
     cairo_move_to(cr, text_x, 350 + 24)
-    cairo_show_text(cr, string.format('%s IN %dD', next_event, math.floor(next_days + 0.5)))
+    cairo_show_text(cr, string.format(T(next_event), math.floor(next_days + 0.5)))
 
 end
 
@@ -1380,7 +1430,7 @@ local function draw_node_n_5e36614f(cr, W, H)
 end
 
 local function draw_node_n_31f185e3(cr, W, H)
-    local raw = 'GPU'
+    local raw = T('GPU')
     local text
     if type(raw) == 'number' then
         text = string.format('%.0f', raw)
@@ -1403,7 +1453,7 @@ local function draw_node_n_31f185e3(cr, W, H)
 end
 
 local function draw_node_n_5e6d502e(cr, W, H)
-    local raw = 'DISK'
+    local raw = T('DISK')
     local text
     if type(raw) == 'number' then
         text = string.format('%.0f', raw)
@@ -1426,7 +1476,7 @@ local function draw_node_n_5e6d502e(cr, W, H)
 end
 
 local function draw_node_n_14d6e95e(cr, W, H)
-    local raw = 'RAM'
+    local raw = T('RAM')
     local text
     if type(raw) == 'number' then
         text = string.format('%.0f', raw)
@@ -1493,7 +1543,7 @@ local function draw_node_n_9248d173(cr, W, H)
 end
 
 local function draw_node_n_588da2af(cr, W, H)
-    local raw = 'CPU'
+    local raw = T('CPU')
     local text
     if type(raw) == 'number' then
         text = string.format('%.0f', raw)
@@ -1568,7 +1618,7 @@ local function draw_node_n_637a71ab(cr, W, H)
 
     local grid_top = origin_y
     if true then
-        local title = MONTHS[month] .. ' ' .. tostring(year)
+        local title = T(MONTHS[month]) .. ' ' .. tostring(year)
         cairo_select_font_face(cr, 'Sans', CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD)
         cairo_set_font_size(cr, 16)
         cairo_set_source_rgba(cr, 0.3098, 0.8196, 0.7725, opacity)
@@ -1585,7 +1635,7 @@ local function draw_node_n_637a71ab(cr, W, H)
         cairo_set_font_size(cr, 11)
         cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, opacity)
         for c = 0, 6 do
-            local label = wdays[c + 1]
+            local label = T(wdays[c + 1])
             local ext = cairo_text_extents_t:create()
             cairo_text_extents(cr, label, ext)
             local tx = origin_x + c * cell_w + (cell_w - ext.width) / 2 - ext.x_bearing
