@@ -1,0 +1,13 @@
+{
+  "name": "CorePulse",
+  "author": "Bobby Comet",
+  "version": "1.0.0",
+  "description": "A CRT sci-fi theme",
+  "resolution": "1920x1080",
+  "requires": [
+    "lua-cairo",
+    "curl"
+  ],
+  "tags": [],
+  "created_with": "conky-studio"
+}
